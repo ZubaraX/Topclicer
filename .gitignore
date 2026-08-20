@@ -1,0 +1,18 @@
+# build output
+desktop/build/
+dist/
+mobile/build/
+mobile/app/build/
+mobile/.gradle/
+mobile/local.properties
+
+# app settings written next to the exe
+autoclick.ini
+*.acm
+
+# IDE / OS
+.idea/
+*.iml
+.vs/
+Thumbs.db
+desktop.ini

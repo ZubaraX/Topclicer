@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AutoClick</string>
+    <string name="subtitle">Автонажатия по точкам экрана</string>
+    <string name="service_label">AutoClick — автонажатия</string>
+    <string name="service_desc">Позволяет приложению нажимать по экрану вместо вас: автокликер и повтор записанной последовательности точек.</string>
+
+    <string name="service_off_title">Сервис выключен</string>
+    <string name="service_off_body">Включите AutoClick в списке специальных возможностей — без этого система не разрешит нажимать по экрану.</string>
+    <string name="service_on_title">Сервис работает</string>
+    <string name="service_on_body">Можно указывать точки и запускать автонажатия.</string>
+    <string name="enable">Включить</string>
+
+    <string name="interval">Интервал</string>
+    <string name="hours">часы</string>
+    <string name="mins">мин</string>
+    <string name="secs">сек</string>
+    <string name="msec">мс</string>
+
+    <string name="tap_kind">Нажатие</string>
+    <string name="single">Одиночное</string>
+    <string name="double_tap">Двойное</string>
+
+    <string name="repeats">Повторы</string>
+    <string name="always">Всегда</string>
+    <string name="counter">Счётчик</string>
+
+    <string name="points">Точки нажатия</string>
+    <string name="points_none">Точки не заданы</string>
+    <string name="points_set">Задано точек: %1$d</string>
+    <string name="pick">Указать на экране</string>
+    <string name="clear">Очистить</string>
+
+    <string name="extra">Дополнительно</string>
+    <string name="jitter">Разброс интервала, ±мс</string>
+    <string name="tap_len">Длительность нажатия, мс</string>
+    <string name="floating">Плавающая кнопка</string>
+
+    <string name="start">ЗАПУСТИТЬ</string>
+    <string name="stop">ОСТАНОВИТЬ</string>
+    <string name="start_hint">После запуска приложение свернётся, а нажатия начнутся через 3 секунды — успейте открыть нужный экран. Остановить можно плавающей кнопкой.</string>
+
+    <string name="pick_hint">Коснитесь экрана там, где нужно нажимать</string>
+    <string name="pick_count">Точек: %1$d — можно добавить ещё</string>
+    <string name="undo">Убрать точку</string>
+    <string name="done">Готово</string>
+    <string name="points_saved">Сохранено точек: %1$d</string>
+    <string name="no_points">Сначала укажите хотя бы одну точку</string>
+    <string name="need_service">Сначала включите сервис в специальных возможностях</string>
+</resources>

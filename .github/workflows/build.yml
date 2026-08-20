@@ -1,0 +1,65 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  desktop:
+    name: Windows exe
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-binutils
+
+      - name: Build
+        shell: msys2 {0}
+        run: |
+          cd desktop
+          mkdir -p build
+          windres -I res res/app.rc -O coff -o build/app.res
+          g++ src/ui.cpp src/engine.cpp src/macro.cpp build/app.res -o build/AutoClick.exe \
+            -std=c++17 -municode -mwindows -O2 -DNDEBUG -DUNICODE -D_UNICODE \
+            -DWINVER=0x0A00 -D_WIN32_WINNT=0x0A00 -finput-charset=UTF-8 \
+            -ffunction-sections -fdata-sections -Wl,--gc-sections -s \
+            -static -static-libgcc -static-libstdc++ \
+            -lgdiplus -ldwmapi -lwinmm -lcomdlg32 -lshell32 -luser32 -lgdi32 -lole32
+          ls -la build/AutoClick.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoClick-windows
+          path: desktop/build/AutoClick.exe
+
+  mobile:
+    name: Android apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build
+        working-directory: mobile
+        run: gradle assembleRelease --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoClick-android
+          path: mobile/app/build/outputs/apk/release/app-release.apk
