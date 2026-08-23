@@ -141,6 +141,14 @@ int IntervalMs(const Config& c) {
     return (int)ms;
 }
 
+std::wstring AutoMacroPath() {
+    std::wstring path = IniPath();
+    const size_t dot = path.rfind(L'.');
+    if (dot != std::wstring::npos) path.erase(dot);
+    path += L".acm";
+    return path;
+}
+
 std::wstring MouseBtnName(int button) {
     switch (button) {
         case MBTN_RIGHT:  return L"ПКМ";

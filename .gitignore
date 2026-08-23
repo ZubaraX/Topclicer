@@ -16,3 +16,7 @@ autoclick.ini
 .vs/
 Thumbs.db
 desktop.ini
+
+# stray build test artefacts
+t.cpp
+t.exe

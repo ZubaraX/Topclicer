@@ -119,8 +119,24 @@ DWORD WINAPI PlayWorker(LPVOID) {
             if (WaitOrStop(wait, timer)) { stopped = true; break; }
             if (WaitForSingleObject(g_stop, 0) == WAIT_OBJECT_0) { stopped = true; break; }
 
-            ApplyStep(s);
             a_step.store((int)i + 1);
+
+            if (s.type == ST_AUTO) {
+                // one step, many clicks - the autoclicker built into the macro
+                const int shots = (s.count > 0) ? s.count : 1;
+                const int gap   = (int)((long long)(s.interval > 0 ? s.interval : 1) * 100 / speed);
+                for (int k = 0; k < shots; ++k) {
+                    MacroStep down = s; down.type = ST_MOUSE; down.down = true;
+                    MacroStep up   = s; up.type   = ST_MOUSE; up.down   = false;
+                    ApplyStep(down);
+                    ApplyStep(up);
+                    if (k + 1 < shots && WaitOrStop(gap, timer)) { stopped = true; break; }
+                }
+                if (stopped) break;
+                continue;
+            }
+
+            ApplyStep(s);
 
             if (s.down) {
                 pending.push_back(s);
@@ -174,10 +190,23 @@ void macro::Add(const MacroStep& s) {
     if (g_steps.size() < kMaxSteps) g_steps.push_back(s);
 }
 
+void macro::SetCount(size_t i, int count) {
+    Guard g;
+    if (i < g_steps.size() && g_steps[i].type == ST_AUTO) {
+        if (count < 1) count = 1;
+        if (count > 1000000) count = 1000000;
+        g_steps[i].count = count;
+    }
+}
+
 long long macro::TotalMs() {
     Guard g;
     long long total = 0;
-    for (size_t i = 0; i < g_steps.size(); ++i) total += g_steps[i].delay;
+    for (size_t i = 0; i < g_steps.size(); ++i) {
+        total += g_steps[i].delay;
+        if (g_steps[i].type == ST_AUTO)
+            total += (long long)g_steps[i].count * g_steps[i].interval;
+    }
     return total;
 }
 
@@ -192,7 +221,7 @@ void macro::Feed(int type, int code, bool down, int x, int y) {
     }
     g_lastEvent = now;
 
-    MacroStep s;
+    MacroStep s = {};
     s.type  = type;
     s.code  = code;
     s.down  = down;
@@ -263,12 +292,13 @@ void macro::DropTrailingInside(const RECT& screenRect) {
 bool macro::Save(const wchar_t* path) {
     FILE* f = _wfopen(path, L"w");
     if (!f) return false;
-    fprintf(f, "ACMACRO 1\n");
+    fprintf(f, "ACMACRO 2\n");
     size_t n = Count();
     for (size_t i = 0; i < n; ++i) {
         MacroStep s = At(i);
-        fprintf(f, "%c %d %d %d %d %d\n", s.type == ST_MOUSE ? 'M' : 'K',
-                s.code, s.down ? 1 : 0, s.x, s.y, s.delay);
+        const char kind = (s.type == ST_MOUSE) ? 'M' : (s.type == ST_KEY ? 'K' : 'A');
+        fprintf(f, "%c %d %d %d %d %d %d %d\n", kind,
+                s.code, s.down ? 1 : 0, s.x, s.y, s.delay, s.count, s.interval);
     }
     fclose(f);
     return true;
@@ -287,23 +317,46 @@ bool macro::Load(const wchar_t* path) {
 
     Clear();
     char kind = 0;
-    int  code, down, x, y, delay;
-    while (fscanf(f, " %c %d %d %d %d %d", &kind, &code, &down, &x, &y, &delay) == 6) {
-        MacroStep s;
-        s.type  = (kind == 'M') ? ST_MOUSE : ST_KEY;
-        s.code  = code;
-        s.down  = down != 0;
-        s.x     = x;
-        s.y     = y;
-        s.delay = delay;
-        Add(s);
+    int  code, down, x, y, delay, count, interval;
+
+    if (version >= 2) {
+        while (fscanf(f, " %c %d %d %d %d %d %d %d",
+                      &kind, &code, &down, &x, &y, &delay, &count, &interval) == 8) {
+            MacroStep s = {};
+            s.type     = (kind == 'M') ? ST_MOUSE : (kind == 'K' ? ST_KEY : ST_AUTO);
+            s.code     = code;
+            s.down     = down != 0;
+            s.x        = x;
+            s.y        = y;
+            s.delay    = delay;
+            s.count    = count;
+            s.interval = interval;
+            Add(s);
+        }
+    } else {
+        while (fscanf(f, " %c %d %d %d %d %d", &kind, &code, &down, &x, &y, &delay) == 6) {
+            MacroStep s = {};
+            s.type  = (kind == 'M') ? ST_MOUSE : ST_KEY;
+            s.code  = code;
+            s.down  = down != 0;
+            s.x     = x;
+            s.y     = y;
+            s.delay = delay;
+            Add(s);
+        }
     }
+
     fclose(f);
     return true;
 }
 
 std::wstring macro::StepText(const MacroStep& s) {
     wchar_t buf[128];
+    if (s.type == ST_AUTO) {
+        wsprintfW(buf, L"Автоклик %s   %d × %d   ×%d",
+                  MouseBtnName(s.code).c_str(), s.x, s.y, s.count);
+        return buf;
+    }
     if (s.type == ST_MOUSE) {
         wsprintfW(buf, L"%s %s   %d × %d", MouseBtnName(s.code).c_str(),
                   s.down ? L"↓" : L"↑", s.x, s.y);

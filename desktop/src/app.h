@@ -57,6 +57,7 @@ void         ConfigDefaults(Config& c);
 void         ConfigLoad(Config& c);
 void         ConfigSave(const Config& c);
 int          IntervalMs(const Config& c);
+std::wstring AutoMacroPath();    // where the current macro is kept between runs
 std::wstring HotkeyName(const HotkeyBind& hk);
 std::wstring MouseBtnName(int button);
 
@@ -69,14 +70,18 @@ namespace engine {
 }
 
 // ---- macro recorder / player ----------------------------------------------
-enum StepType { ST_MOUSE = 0, ST_KEY };
+// ST_AUTO is a whole autoclicker packed into one step: click the same spot
+// `count` times, `interval` ms apart, instead of recording the click over and over.
+enum StepType { ST_MOUSE = 0, ST_KEY, ST_AUTO };
 
 struct MacroStep {
     int  type;      // StepType
-    int  code;      // MouseBtn for ST_MOUSE, virtual key for ST_KEY
+    int  code;      // MouseBtn for ST_MOUSE / ST_AUTO, virtual key for ST_KEY
     bool down;
     int  x, y;      // screen position (mouse steps)
     int  delay;     // ms to wait before this step
+    int  count;     // ST_AUTO: how many clicks
+    int  interval;  // ST_AUTO: ms between those clicks
 };
 
 namespace macro {
@@ -84,6 +89,7 @@ namespace macro {
     size_t     Count();
     MacroStep  At(size_t i);
     void       Add(const MacroStep& s);
+    void       SetCount(size_t i, int count);   // tweak an ST_AUTO step in place
     long long  TotalMs();
 
     void Feed(int type, int code, bool down, int x, int y);   // called from the hooks

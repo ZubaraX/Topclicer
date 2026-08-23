@@ -52,7 +52,7 @@ enum {
     ID_KIND_S, ID_KIND_D,
     ID_REP_INF, ID_REP_N, ID_REPN,
     // macro tab
-    ID_LIST, ID_REC, ID_MCLEAR,
+    ID_LIST, ID_REC, ID_MADD, ID_MCLEAR,
     ID_MREP_INF, ID_MREP_N, ID_MREPN,
     ID_SPD_50, ID_SPD_100, ID_SPD_200,
     // shared
@@ -115,6 +115,10 @@ static Font *fTitle = nullptr, *fUI = nullptr, *fUIb = nullptr, *fSmall = nullpt
             *fTiny = nullptr, *fNum = nullptr, *fBtn = nullptr, *fIcon = nullptr;
 
 static inline int px(float v) { return (int)(v * S + 0.5f); }
+
+// what the screen picker is currently collecting
+enum { PICK_FIXED = 0, PICK_MACRO };
+static int g_pickFor = PICK_FIXED;
 
 static bool Busy()      { return engine::Running() || macro::Playing(); }
 static bool Recording() { return macro::Recording(); }
@@ -343,9 +347,12 @@ static int LayoutAll() {
         y += px(152) + px(12);
 
         int rb = PushRow(y, px(38), 14);
-        const int recW = (int)(cw * 0.62f);
-        Put(ID_REC,    g_x0, rb, recW, px(38));
-        Put(ID_MCLEAR, g_x0 + recW + px(8), rb, cw - recW - px(8), px(38));
+        const int gap = px(8);
+        const int w1  = (int)(cw * 0.38f);
+        const int w2  = (int)(cw * 0.34f);
+        Put(ID_REC,    g_x0, rb, w1, px(38));
+        Put(ID_MADD,   g_x0 + w1 + gap, rb, w2, px(38));
+        Put(ID_MCLEAR, g_x0 + w1 + w2 + gap * 2, rb, cw - w1 - w2 - gap * 2, px(38));
 
         int r1 = PushRow(y, rowH);
         const int segW = (int)(g_ctlW * 0.58f);
@@ -553,7 +560,7 @@ static std::wstring StatusText() {
         return buf;
     }
 
-    if (macro::Count() == 0) return L"Запишите последовательность действий";
+    if (macro::Count() == 0) return L"Запишите действия или добавьте автоклик по точке";
     swprintf(buf, 160, L"%d действий   ·   %.1f с", (int)macro::Count(),
              macro::TotalMs() / 1000.0);
     return buf;
@@ -567,7 +574,7 @@ static void DrawMacroList(Graphics& g) {
 
     const int total = (int)macro::Count();
     if (total == 0) {
-        Txt(g, L"Пусто — нажмите «Записать»", fSmall, r, C_DIM, AL_C);
+        Txt(g, L"Пусто — «Запись» или «+ Автоклик»", fSmall, r, C_DIM, AL_C);
         return;
     }
 
@@ -701,17 +708,18 @@ static void OnPaint(HDC hdc, const RECT& client) {
             REAL rad = px(11.0f);
             if (Recording()) {
                 FillRRGrad(g, r, rad, C_REC, C_STOP_B);
-                Txt(g, L"Остановить запись", fBtn, r, Color(255, 255, 255, 255), AL_C);
+                Txt(g, L"Остановить", fUIb, r, Color(255, 255, 255, 255), AL_C);
             } else {
                 FillRR(g, r, rad, Mix(C_CARD, C_CARD_HOV, Anim[ID_REC]));
                 StrokeRR(g, r, rad, Mix(C_STROKE, C_REC, 0.35f + 0.3f * Anim[ID_REC]));
                 SolidBrush rb(C_REC);
                 REAL dr = px(9.0f);
-                g.FillEllipse(&rb, RectF(r.X + px(16), r.Y + r.Height / 2 - dr / 2, dr, dr));
-                RectF tr(r.X + px(32), r.Y, r.Width - px(40), r.Height);
-                Txt(g, macro::Count() ? L"Записать заново" : L"Записать", fUIb, tr, C_TEXT, AL_C);
+                g.FillEllipse(&rb, RectF(r.X + px(13), r.Y + r.Height / 2 - dr / 2, dr, dr));
+                RectF tr(r.X + px(26), r.Y, r.Width - px(32), r.Height);
+                Txt(g, L"Запись", fUIb, tr, C_TEXT, AL_C);
             }
         }
+        DrawGhost(g, ID_MADD, L"+ Автоклик", D(Mix(C_TEXT, C_ACC_A, 0.35f)));
         DrawGhost(g, ID_MCLEAR, L"Очистить", D(C_MUTED));
         ++slot;                       // the record row carries no label
 
@@ -855,8 +863,8 @@ static const Tip kTips[] = {
   L"Повторяет одиночный клик с постоянным интервалом, пока вы его не остановите.",
   L"Пример: 100 мс — ровно 10 кликов в секунду." },
 { ID_TAB_MACRO, L"Макросы",
-  L"Записывает ваши настоящие клики и нажатия клавиш вместе с паузами между ними и повторяет всю последовательность.",
-  L"Пример: открыть меню → выбрать пункт → подтвердить, и гонять это по кругу." },
+  L"Записывает ваши настоящие клики и нажатия клавиш вместе с паузами и повторяет всю последовательность. Кнопку, по которой нужно много кликов, не надо щёлкать сто раз — добавьте её кнопкой «+ Автоклик» одним шагом.",
+  L"Пример: открыть меню → автоклик по кнопке ×100 → закрыть, и гонять это по кругу." },
 
 { ID_H,  L"Часы",
   L"Часть интервала между кликами. Колесо мыши и стрелки ↑↓ меняют значение, с Shift — шагом 10.",
@@ -941,11 +949,14 @@ static const Tip kTips[] = {
   L"Правый клик по значку в трее — меню запуска и выхода." },
 
 { ID_LIST, L"Записанные действия",
-  L"Номер шага, само действие и пауза перед ним. Список прокручивается колесом мыши, текущий шаг подсвечивается при воспроизведении.",
-  L"Пример строки: ЛКМ ↓ 640 × 420 · 120 мс." },
+  L"Номер шага, само действие и пауза перед ним. Колесо мыши прокручивает список, Ctrl + колесо меняет число кликов у шага «Автоклик» (с Shift — сразу на 100).",
+  L"Пример строки: Автоклик ЛКМ 640 × 420 ×100." },
 { ID_REC, L"Запись макроса",
   L"Нажмите и выполняйте обычные действия мышью и клавиатурой — они запишутся вместе с настоящими паузами. Остановка — горячей клавишей.",
   L"Пример: записать вход в меню и покупку предмета, а потом повторить это 50 раз." },
+{ ID_MADD, L"Автоклик по точке",
+  L"Не нужно щёлкать одно и то же сто раз при записи: нажмите сюда, укажите кнопку на экране — и она добавится одним шагом, который сам отстучит по ней нужное число кликов. Настройки берутся со вкладки «Клики»: кнопка мыши, интервал и счётчик повторов. Число кликов потом меняется Ctrl + колесом прямо в списке.",
+  L"Пример: записали открытие меню, добавили «Автоклик» по кнопке «Купить» ×100 — и весь макрос повторяется целиком." },
 { ID_MCLEAR, L"Очистить",
   L"Удаляет все записанные действия.",
   L"Перед записью нового макроса очищать не обязательно — запись начинается с чистого списка." },
@@ -1314,6 +1325,12 @@ static void Activate(int id) {
             if (Recording()) StopRecord();
             else if (!Busy()) StartRecord();
             break;
+        case ID_MADD:
+            Blur();
+            g_pickFor = PICK_MACRO;
+            hooks::BeginPick();
+            SetLayeredAlpha(110);
+            break;
         case ID_MCLEAR: macro::Clear(); g_scroll = 0; break;
         case ID_MSAVE:  BrowseMacro(true);  break;
         case ID_MLOAD:  BrowseMacro(false); break;
@@ -1330,6 +1347,7 @@ static void Activate(int id) {
         case ID_POS_FIX: g_cfg.posMode = PM_FIXED;  Relayout(); break;
         case ID_PICK:
             Blur();
+            g_pickFor = PICK_FIXED;
             hooks::BeginPick();
             SetLayeredAlpha(110);
             break;
@@ -1349,6 +1367,16 @@ static void Activate(int id) {
     ConfigFromFields();
     ConfigSave(g_cfg);
     Repaint();
+}
+
+// index of the macro row under the cursor, or -1
+static int RowAt(POINT p) {
+    if (!Vis[ID_LIST] || !PtInRect(&R[ID_LIST], p)) return -1;
+    const int rowH = px(26);
+    int row = (p.y - (R[ID_LIST].top + px(5))) / rowH;
+    if (row < 0) return -1;
+    row += g_scroll;
+    return (row < (int)macro::Count()) ? row : -1;
 }
 
 static int HitTest(POINT p) {
@@ -1504,6 +1532,19 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         int id = HitTest(p);
         int delta = GET_WHEEL_DELTA_WPARAM(wp) > 0 ? 1 : -1;
         if (id == ID_LIST) {
+            // Ctrl+wheel over an autoclick row changes how many clicks it fires
+            if ((GetKeyState(VK_CONTROL) & 0x8000) && !Locked()) {
+                const int row = RowAt(p);
+                if (row >= 0) {
+                    MacroStep s = macro::At((size_t)row);
+                    if (s.type == ST_AUTO) {
+                        const int step = (GetKeyState(VK_SHIFT) & 0x8000) ? 100 : 10;
+                        macro::SetCount((size_t)row, s.count + delta * step);
+                        Repaint();
+                        return 0;
+                    }
+                }
+            }
             g_scroll -= delta * 2;
             if (g_scroll < 0) g_scroll = 0;
             Repaint();
@@ -1585,19 +1626,44 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         Repaint();
         return 0;
 
-    case WM_APP_PICKED:
+    case WM_APP_PICKED: {
+        SetLayeredAlpha(255);
+        const int pickedX = (int)(LONG)wp;
+        const int pickedY = (int)(LONG)lp;
+
+        if (g_pickFor == PICK_MACRO) {
+            g_pickFor = PICK_FIXED;
+            MacroStep s = {};
+            s.type     = ST_AUTO;
+            s.code     = g_cfg.button;
+            s.x        = pickedX;
+            s.y        = pickedY;
+            s.delay    = macro::Count() ? 300 : 0;
+            s.count    = g_cfg.infinite ? 100 : g_cfg.repeats;
+            s.interval = IntervalMs(g_cfg);
+            macro::Add(s);
+            g_scroll = 1 << 20;
+
+            wchar_t msg[96];
+            wsprintfW(msg, L"Автоклик ×%d каждые %d мс", s.count, s.interval);
+            Toast(msg);
+            Repaint();
+            return 0;
+        }
+
         g_cfg.posMode = PM_FIXED;
-        g_cfg.fixedX  = (int)(LONG)wp;
-        g_cfg.fixedY  = (int)(LONG)lp;
+        g_cfg.fixedX  = pickedX;
+        g_cfg.fixedY  = pickedY;
         SetField(ID_X, g_cfg.fixedX);
         SetField(ID_Y, g_cfg.fixedY);
-        SetLayeredAlpha(255);
         ConfigSave(g_cfg);
         Toast(L"Точка выбрана");
         Relayout();
         return 0;
+    }
 
     case WM_APP_PICKCANCEL:
+        g_pickFor = PICK_FIXED;
         SetLayeredAlpha(255);
         Repaint();
         return 0;
@@ -1675,6 +1741,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         StopRecord();
         Blur();
         ConfigSave(g_cfg);
+        macro::Save(AutoMacroPath().c_str());
         DestroyWindow(hwnd);
         return 0;
 
@@ -1708,6 +1775,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     GdiplusStartup(&gdiplusToken, &gsi, nullptr);
 
     ConfigLoad(g_cfg);
+    macro::Load(AutoMacroPath().c_str());   // the macro survives a restart
 
     WNDCLASSEXW wc = {};
     wc.cbSize        = sizeof(wc);
